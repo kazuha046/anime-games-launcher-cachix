@@ -66,7 +66,21 @@ jobs:
         id: build
         shell: bash
         run: |
-          out="$(nix build --print-build-logs --no-link --print-out-paths "${{ steps.ref.outputs.flake }}#${{ matrix.package }}")"
+          set -euo pipefail
+
+          flake='${{ steps.ref.outputs.flake }}'
+          pkg='${{ matrix.package }}'
+
+          # Upstream anime-games-launcher bundles steam-run by default, but steam-run
+          # depends on unfree Steam packages and breaks evaluation in CI.
+          # Disable bundling for the cached build; users can still enable it locally.
+          if [ "$pkg" = "anime-games-launcher" ]; then
+            out="$(nix build --impure --print-build-logs --no-link --print-out-paths \
+              --expr "(builtins.getFlake \"$flake\").packages.x86_64-linux.\"$pkg\".override { bundleSteamRun = false; }")"
+          else
+            out="$(nix build --print-build-logs --no-link --print-out-paths "${flake}#${pkg}")"
+          fi
+
           echo "out=$out" >> "$GITHUB_OUTPUT"
           echo "Built: $out"
 
